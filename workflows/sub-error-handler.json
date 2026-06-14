@@ -1,0 +1,142 @@
+{
+  "name": "Sub - Error Handler",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "a4000001-0001-4001-8001-000000000001",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [0, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const errorData = $input.first().json;\n\nconst execution = errorData.execution || {};\nconst workflow = execution.workflow || {};\nconst error = execution.error || errorData.trigger?.error || {};\n\nconst requestId =\n  execution.data?.resultData?.runData?.Webhook?.[0]?.data?.main?.[0]?.[0]?.json?.body?.requestId ||\n  execution.data?.resultData?.runData?.['Execute Workflow: Validate Input']?.[0]?.data?.main?.[0]?.[0]?.json?.requestId ||\n  null;\n\nconst formatted = {\n  success: false,\n  requestId,\n  error: {\n    message: error.message || 'Unhandled workflow error',\n    node: error.node?.name || error.node || 'unknown',\n    workflow: workflow.name || 'unknown',\n    timestamp: new Date().toISOString(),\n  },\n  log: {\n    workflowName: workflow.name || 'unknown',\n    nodeName: error.node?.name || error.node || null,\n    errorMessage: error.message || 'Unhandled workflow error',\n    errorDetails: {\n      stack: error.stack || null,\n      executionId: execution.id || null,\n      mode: execution.mode || null,\n    },\n  },\n};\n\nreturn [{ json: formatted }];"
+      },
+      "id": "a4000001-0001-4001-8001-000000000002",
+      "name": "Format Error Log",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "list",
+          "value": "workflow_errors"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "request_id": "={{ $json.requestId }}",
+            "workflow_name": "={{ $json.log.workflowName }}",
+            "node_name": "={{ $json.log.nodeName }}",
+            "error_message": "={{ $json.log.errorMessage }}",
+            "error_details": "={{ $json.log.errorDetails }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "request_id",
+              "displayName": "request_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "workflow_name",
+              "displayName": "workflow_name",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "node_name",
+              "displayName": "node_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error_message",
+              "displayName": "error_message",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error_details",
+              "displayName": "error_details",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "object",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a4000001-0001-4001-8001-000000000003",
+      "name": "Log Error to Database",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [440, 300],
+      "credentials": {
+        "postgres": {
+          "id": "POSTGRES_SIGNALFLOW",
+          "name": "Postgres - SignalFlow"
+        }
+      },
+      "continueOnFail": true
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Format Error Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Error Log": {
+      "main": [
+        [
+          {
+            "node": "Log Error to Database",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "error-handler-v1",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

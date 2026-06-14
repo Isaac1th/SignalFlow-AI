@@ -1,0 +1,134 @@
+{
+  "name": "Sub - AI Classify Lead",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "a2000001-0001-4001-8001-000000000001",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [0, 300]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "prompt-field",
+              "name": "systemPrompt",
+              "value": "You are a B2B sales lead qualification assistant. Analyze the lead and respond with JSON only (no markdown, no code fences).\n\nRequired JSON schema:\n{\n  \"qualification\": \"hot\" | \"warm\" | \"cold\" | \"disqualified\",\n  \"score\": integer 0-100,\n  \"intent\": \"buy\" | \"evaluate\" | \"support\" | \"unknown\",\n  \"urgency\": \"high\" | \"medium\" | \"low\",\n  \"recommendedAction\": string max 200 chars,\n  \"reasoning\": string max 500 chars,\n  \"tags\": array of strings (max 10),\n  \"confidence\": number 0.0-1.0\n}\n\nScoring guidance:\n- hot: clear buying intent, budget/timeline signals, decision-maker role\n- warm: genuine interest but missing urgency or budget clarity\n- cold: early research, vague interest\n- disqualified: spam, irrelevant, or clearly not a fit",
+              "type": "string"
+            },
+            {
+              "id": "user-prompt-field",
+              "name": "userPrompt",
+              "value": "=Lead details:\n- Name: {{ $json.data.firstName }} {{ $json.data.lastName }}\n- Email: {{ $json.data.email }}\n- Company: {{ $json.data.company }}\n- Job Title: {{ $json.data.jobTitle || 'Not provided' }}\n- Source: {{ $json.data.source }}\n- Phone: {{ $json.data.phone || 'Not provided' }}\n- Message: {{ $json.data.message }}\n\nReturn qualification JSON only.",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "includeOtherFields": true
+        }
+      },
+      "id": "a2000001-0001-4001-8001-000000000002",
+      "name": "Build AI Prompt",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.OPENAI_BASE_URL }}/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.OPENAI_API_KEY }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"{{ $env.OPENAI_MODEL }}\",\n  \"temperature\": 0.2,\n  \"response_format\": { \"type\": \"json_object\" },\n  \"messages\": [\n    {\n      \"role\": \"system\",\n      \"content\": {{ JSON.stringify($json.systemPrompt) }}\n    },\n    {\n      \"role\": \"user\",\n      \"content\": {{ JSON.stringify($json.userPrompt) }}\n    }\n  ]\n}",
+        "options": {
+          "timeout": 60000,
+          "retry": {
+            "enabled": true,
+            "maxTries": 3,
+            "waitBetweenTries": 2000
+          }
+        }
+      },
+      "id": "a2000001-0001-4001-8001-000000000003",
+      "name": "Call OpenAI Compatible API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [440, 300],
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "jsCode": "const triggerData = $('Execute Workflow Trigger').first().json;\nconst httpItem = $input.first().json;\n\nif (httpItem.error) {\n  throw new Error(`AI API request failed: ${httpItem.error.message || JSON.stringify(httpItem.error)}`);\n}\n\nlet rawContent = httpItem.choices?.[0]?.message?.content;\nif (!rawContent) {\n  throw new Error('AI API response missing choices[0].message.content');\n}\n\nrawContent = String(rawContent).trim();\nif (rawContent.startsWith('```')) {\n  rawContent = rawContent.replace(/^```(?:json)?\\s*/i, '').replace(/\\s*```$/, '');\n}\n\nlet aiResult;\ntry {\n  aiResult = JSON.parse(rawContent);\n} catch (error) {\n  throw new Error(`AI response is not valid JSON: ${error.message}`);\n}\n\nconst allowedQualification = ['hot', 'warm', 'cold', 'disqualified'];\nconst allowedIntent = ['buy', 'evaluate', 'support', 'unknown'];\nconst allowedUrgency = ['high', 'medium', 'low'];\nconst errors = [];\n\nfunction checkEnum(field, value, allowed) {\n  if (!allowed.includes(value)) {\n    errors.push(`${field} must be one of: ${allowed.join(', ')}`);\n  }\n}\n\nfunction checkString(field, value, maxLen) {\n  if (typeof value !== 'string' || !value.trim()) {\n    errors.push(`${field} must be a non-empty string`);\n    return;\n  }\n  if (value.length > maxLen) {\n    errors.push(`${field} must be at most ${maxLen} characters`);\n  }\n}\n\ncheckEnum('qualification', aiResult.qualification, allowedQualification);\ncheckEnum('intent', aiResult.intent, allowedIntent);\ncheckEnum('urgency', aiResult.urgency, allowedUrgency);\n\nif (!Number.isInteger(aiResult.score) || aiResult.score < 0 || aiResult.score > 100) {\n  errors.push('score must be an integer between 0 and 100');\n}\n\nif (typeof aiResult.confidence !== 'number' || aiResult.confidence < 0 || aiResult.confidence > 1) {\n  errors.push('confidence must be a number between 0 and 1');\n}\n\ncheckString('recommendedAction', aiResult.recommendedAction, 200);\ncheckString('reasoning', aiResult.reasoning, 500);\n\nif (!Array.isArray(aiResult.tags)) {\n  errors.push('tags must be an array of strings');\n} else if (aiResult.tags.length > 10) {\n  errors.push('tags must contain at most 10 items');\n} else {\n  for (const tag of aiResult.tags) {\n    if (typeof tag !== 'string' || !tag.trim() || tag.length > 50) {\n      errors.push('each tag must be a non-empty string up to 50 characters');\n      break;\n    }\n  }\n}\n\nif (errors.length > 0) {\n  throw new Error(`AI response failed schema validation: ${errors.join('; ')}`);\n}\n\nreturn [\n  {\n    json: {\n      requestId: triggerData.requestId || triggerData.data?.requestId,\n      lead: triggerData.data,\n      ai: {\n        qualification: aiResult.qualification,\n        score: aiResult.score,\n        intent: aiResult.intent,\n        urgency: aiResult.urgency,\n        recommendedAction: aiResult.recommendedAction.trim(),\n        reasoning: aiResult.reasoning.trim(),\n        tags: aiResult.tags.map((tag) => tag.trim()),\n        confidence: aiResult.confidence,\n      },\n      model: httpItem.model || $env.OPENAI_MODEL,\n      usage: httpItem.usage || null,\n    },\n  },\n];"
+      },
+      "id": "a2000001-0001-4001-8001-000000000004",
+      "name": "Parse and Validate AI Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [660, 300]
+    }
+  ],
+  "connections": {
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Build AI Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build AI Prompt": {
+      "main": [
+        [
+          {
+            "node": "Call OpenAI Compatible API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call OpenAI Compatible API": {
+      "main": [
+        [
+          {
+            "node": "Parse and Validate AI Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "ai-classify-lead-v1",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

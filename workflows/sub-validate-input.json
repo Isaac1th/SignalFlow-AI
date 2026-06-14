@@ -1,0 +1,45 @@
+{
+  "name": "Sub - Validate Input",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "a1000001-0001-4001-8001-000000000001",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [0, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\nconst body = input.body ?? input;\n\nconst errors = [];\nconst allowedSources = ['website', 'referral', 'event', 'partner', 'other'];\n\nfunction trimStr(value) {\n  if (value === undefined || value === null) return '';\n  return String(value).trim();\n}\n\nfunction requireField(name, value) {\n  const trimmed = trimStr(value);\n  if (!trimmed) {\n    errors.push({ field: name, message: `${name} is required` });\n    return '';\n  }\n  return trimmed;\n}\n\nconst emailPattern = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/;\n\nconst firstName = requireField('firstName', body.firstName);\nconst lastName = requireField('lastName', body.lastName);\nconst email = requireField('email', body.email);\nconst company = requireField('company', body.company);\nconst message = requireField('message', body.message);\n\nlet source = trimStr(body.source) || 'website';\nif (!allowedSources.includes(source)) {\n  errors.push({\n    field: 'source',\n    message: `source must be one of: ${allowedSources.join(', ')}`,\n  });\n}\n\nif (email && !emailPattern.test(email)) {\n  errors.push({ field: 'email', message: 'email must be a valid email address' });\n}\n\nconst requestId = $uuid();\n\nconst data = {\n  requestId,\n  firstName,\n  lastName,\n  email: email.toLowerCase(),\n  company,\n  jobTitle: trimStr(body.jobTitle) || null,\n  message,\n  source,\n  phone: trimStr(body.phone) || null,\n};\n\nreturn [\n  {\n    json: {\n      valid: errors.length === 0,\n      data: errors.length === 0 ? data : null,\n      errors,\n      requestId,\n    },\n  },\n];"
+      },
+      "id": "a1000001-0001-4001-8001-000000000002",
+      "name": "Validate and Normalize",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [220, 300]
+    }
+  ],
+  "connections": {
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Validate and Normalize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "validate-input-v1",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

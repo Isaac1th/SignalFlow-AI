@@ -1,0 +1,244 @@
+{
+  "name": "Sub - Save Result",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "a3000001-0001-4001-8001-000000000001",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [0, 300]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "save-request-id",
+              "name": "requestId",
+              "value": "={{ $json.requestId }}",
+              "type": "string"
+            },
+            {
+              "id": "save-lead-email",
+              "name": "leadEmail",
+              "value": "={{ $json.lead.email }}",
+              "type": "string"
+            },
+            {
+              "id": "save-lead-payload",
+              "name": "leadPayload",
+              "value": "={{ $json.lead }}",
+              "type": "object"
+            },
+            {
+              "id": "save-ai-result",
+              "name": "aiResult",
+              "value": "={{ $json.ai }}",
+              "type": "object"
+            },
+            {
+              "id": "save-status",
+              "name": "status",
+              "value": "processed",
+              "type": "string"
+            },
+            {
+              "id": "crm-stub-note",
+              "name": "crmIntegrationStub",
+              "value": "Future: add Execute Workflow node here to call sub-sync-crm (Zoho CRM / HubSpot create or update lead).",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "includeOtherFields": true
+        }
+      },
+      "id": "a3000001-0001-4001-8001-000000000002",
+      "name": "Prepare Save Payload",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "list",
+          "value": "lead_results"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "request_id": "={{ $json.requestId }}",
+            "lead_email": "={{ $json.leadEmail }}",
+            "lead_payload": "={{ $json.leadPayload }}",
+            "ai_result": "={{ $json.aiResult }}",
+            "status": "={{ $json.status }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "request_id",
+              "displayName": "request_id",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "lead_email",
+              "displayName": "lead_email",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "lead_payload",
+              "displayName": "lead_payload",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "object",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ai_result",
+              "displayName": "ai_result",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "object",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a3000001-0001-4001-8001-000000000003",
+      "name": "Insert Lead Result",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [440, 300],
+      "credentials": {
+        "postgres": {
+          "id": "POSTGRES_SIGNALFLOW",
+          "name": "Postgres - SignalFlow"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "output-success",
+              "name": "success",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "output-request-id",
+              "name": "requestId",
+              "value": "={{ $('Prepare Save Payload').item.json.requestId }}",
+              "type": "string"
+            },
+            {
+              "id": "output-lead",
+              "name": "lead",
+              "value": "={{ $('Prepare Save Payload').item.json.leadPayload }}",
+              "type": "object"
+            },
+            {
+              "id": "output-ai",
+              "name": "ai",
+              "value": "={{ $('Prepare Save Payload').item.json.aiResult }}",
+              "type": "object"
+            },
+            {
+              "id": "output-saved-at",
+              "name": "savedAt",
+              "value": "={{ $json.created_at || $now.toISO() }}",
+              "type": "string"
+            },
+            {
+              "id": "output-record-id",
+              "name": "recordId",
+              "value": "={{ $json.id }}",
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a3000001-0001-4001-8001-000000000004",
+      "name": "Format Save Response",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [660, 300]
+    }
+  ],
+  "connections": {
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Prepare Save Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Save Payload": {
+      "main": [
+        [
+          {
+            "node": "Insert Lead Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Lead Result": {
+      "main": [
+        [
+          {
+            "node": "Format Save Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "save-result-v1",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

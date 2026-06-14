@@ -1,0 +1,33 @@
+# Environment and secrets
+.env
+.env.local
+.env.*.local
+
+# Docker volumes and local data
+postgres_data/
+n8n_data/
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE
+.idea/
+.vscode/
+.cursor/
+*.swp
+*.swo
+
+# Credentials and secrets
+*.pem
+*.key
+credentials.json
+**/secrets/
+
+# Accidental local copies
+*.bak
+*.tmp
+
+# Logs
+*.log

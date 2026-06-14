@@ -1,0 +1,10 @@
+{
+  "firstName": "Alex",
+  "lastName": "Rivera",
+  "email": "alex@acme.io",
+  "company": "Acme Logistics",
+  "jobTitle": "Operations Director",
+  "message": "We need automation for inbound lead routing. Budget approved this quarter.",
+  "source": "website",
+  "phone": "+1-555-0100"
+}
